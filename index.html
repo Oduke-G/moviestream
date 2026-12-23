@@ -802,9 +802,10 @@ button, input, select { font: inherit; color: inherit; }
  * ---------------------------------------------------------------------------
  * LEGAL POLICY: this page must never scrape, embed, proxy or link to pirated
  * movie/anime streams (MovieBox, Goojara, FTMovies and similar are off limits).
- * The only video source used here is Google's public sample clip "Big Buck Bunny".
- * If you replace STREAM_URL below, use legal, licensed, public-domain or
- * Creative-Commons content that you are allowed to distribute.
+ * The only video sources used here are legal public-domain / Creative-Commons
+ * sample clips (Big Buck Bunny, Blender Foundation, CC-BY 3.0, hosted by
+ * test-videos.co.uk). If you replace CONFIG.SOURCES below, use legal, licensed,
+ * public-domain or Creative-Commons content that you are allowed to distribute.
  * ---------------------------------------------------------------------------
  */
 (function () {
@@ -815,8 +816,26 @@ button, input, select { font: inherit; color: inherit; }
   var CONFIG = {
     TMDB_BASE: 'https://api.themoviedb.org/3',
     IMAGE_BASE: 'https://image.tmdb.org/t/p/w500',
-    /* Legal sample stream — replace only with authorized/public-domain video. */
-    STREAM_URL: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+    /*
+     * Legal sample streams — replace only with authorized/public-domain video.
+     * Big Buck Bunny (Blender Foundation) is CC-BY 3.0. These files are served
+     * with byte-range support so the browser can seek, and all three resolutions
+     * are the same 10-second sample at different quality levels.
+     */
+    SOURCES: [
+      {
+        label: '360p',
+        url: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4'
+      },
+      {
+        label: '720p',
+        url: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4'
+      },
+      {
+        label: '1080p',
+        url: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/1080/Big_Buck_Bunny_1080_10s_1MB.mp4'
+      }
+    ],
     KEY_STORAGE: 'trendflix.tmdb.key.v1',
     TIMEOUT_MS: 12000
   };
@@ -1194,28 +1213,17 @@ button, input, select { font: inherit; color: inherit; }
     }
   }
 
-  function startStream() {
-    if (!el.video) { return; }
+  function playSource(source) {
+    if (!source || !el.video) { return; }
 
     clearPlayerError();
     setPlayerLoading(true);
 
-    /* Single legal sample source: label it 360p, which the UI states plainly. */
-    if (el.qualitySelect) {
-      el.qualitySelect.textContent = '';
-      var option = document.createElement('option');
-      option.value = '0';
-      option.textContent = '360p';
-      el.qualitySelect.appendChild(option);
-      el.qualitySelect.disabled = true;
-    }
-
     if (el.qualityNote) {
-      el.qualityNote.textContent =
-        '360p (source quality): the sample clip has no separate 360p variant.';
+      el.qualityNote.textContent = 'Playing ' + source.label + ' (legal sample clip).';
     }
 
-    el.video.src = CONFIG.STREAM_URL;
+    el.video.src = source.url;
     el.video.load();
 
     var attempt = el.video.play();
@@ -1224,6 +1232,49 @@ button, input, select { font: inherit; color: inherit; }
         /* Autoplay may be blocked; the native controls still work. */
       });
     }
+  }
+
+  function selectQuality(label) {
+    var source = CONFIG.SOURCES.filter(function (item) {
+      return item.label === label;
+    })[0];
+
+    if (source) {
+      playSource(source);
+    }
+  }
+
+  function startStream() {
+    if (!el.video) { return; }
+
+    var sources = CONFIG.SOURCES.filter(function (source) {
+      return source && typeof source.url === 'string' && source.url.length > 0;
+    });
+
+    if (!sources.length) {
+      setPlayerError(STREAM_ERROR_TEXT);
+      return;
+    }
+
+    if (el.qualitySelect) {
+      el.qualitySelect.textContent = '';
+      sources.forEach(function (source) {
+        var option = document.createElement('option');
+        option.value = source.label;
+        option.textContent = source.label;
+        el.qualitySelect.appendChild(option);
+      });
+
+      /* Default to 360p when it exists, otherwise the first available source. */
+      var preferred = sources.filter(function (source) {
+        return String(source.label).toLowerCase() === '360p';
+      })[0] || sources[0];
+
+      el.qualitySelect.value = preferred.label;
+      el.qualitySelect.disabled = sources.length < 2;
+    }
+
+    selectQuality((el.qualitySelect && el.qualitySelect.value) || sources[0].label);
   }
 
   function resolveMovie(id) {
@@ -1399,6 +1450,12 @@ button, input, select { font: inherit; color: inherit; }
   if (el.back) {
     el.back.addEventListener('click', function () {
       closePlayer(true);
+    });
+  }
+
+  if (el.qualitySelect) {
+    el.qualitySelect.addEventListener('change', function () {
+      selectQuality(el.qualitySelect.value);
     });
   }
 
